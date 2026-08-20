@@ -21,37 +21,7 @@ async function createAlert(req, res) {
   try {
     const { type, customerName, customerId, registrationNumber, makeModel, status, date } = req.body;
 
-    if (type === 'BOOKED') {
-      const existingAlert = await Alert.findOne({
-        type: 'BOOKED',
-        registrationNumber: registrationNumber.toUpperCase().trim(),
-        status: { $in: ['Pending', 'Approved'] }
-      });
-      if (existingAlert) {
-        existingAlert.customerId = customerId;
-        existingAlert.customerName = customerName;
-        existingAlert.makeModel = makeModel;
-        existingAlert.status = status || 'Pending';
-        if (date) {
-          existingAlert.date = new Date(date);
-        } else {
-          existingAlert.date = Date.now();
-        }
-        await existingAlert.save();
 
-        let detailsStr = `${customerName} rescheduled MOT booking slot for ${makeModel} (${registrationNumber}) via portal.`;
-        if (status === 'Approved') {
-          detailsStr = `Garage staff rescheduled MOT booking slot for ${customerName}'s ${makeModel} (${registrationNumber}).`;
-        }
-
-        await Audit.create({
-          activity: 'MOT Booking Rescheduled',
-          details: detailsStr
-        });
-
-        return res.status(200).json({ message: 'Alert rescheduled successfully.', alert: formatDoc(existingAlert) });
-      }
-    }
 
     const newAlert = await Alert.create({
       type,

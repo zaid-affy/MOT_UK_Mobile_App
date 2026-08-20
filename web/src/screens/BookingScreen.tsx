@@ -8,7 +8,7 @@ export default function BookingScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   const { showToast } = useToast();
-  const { customers, addAlert, addAudit } = useWebData();
+  const { customers, addAlert, addAudit, rescheduleBooking } = useWebData();
 
   // Selected vehicle & options passed via state router navigation
   const stateData = location.state || {};
@@ -164,15 +164,19 @@ export default function BookingScreen() {
         : selectedDate;
 
       // Call API
-      await addAlert({
-        type: 'BOOKED',
-        customerName: `${customer.firstName} ${customer.lastName}`,
-        customerId: customer.id,
-        registrationNumber: vehicle.registrationNumber,
-        makeModel: `${vehicle.make} ${vehicle.model} - Slot: ${displayDateStr} at ${selectedTime}`,
-        status: isAdmin ? 'Approved' : 'Pending',
-        date: selectedDate,
-      });
+      if (isReschedule && rescheduleAlertId) {
+        await rescheduleBooking(rescheduleAlertId, selectedDate, selectedTime);
+      } else {
+        await addAlert({
+          type: 'BOOKED',
+          customerName: `${customer.firstName} ${customer.lastName}`,
+          customerId: customer.id,
+          registrationNumber: vehicle.registrationNumber,
+          makeModel: `${vehicle.make} ${vehicle.model} - Slot: ${displayDateStr} at ${selectedTime}`,
+          status: isAdmin ? 'Approved' : 'Pending',
+          date: selectedDate,
+        });
+      }
 
       const auditMsg = isAdmin
         ? `Garage staff booked MOT booking slot for ${customer.firstName} ${customer.lastName}'s ${vehicle.make} ${vehicle.model} (${vehicle.registrationNumber}) on ${displayDateStr} at ${selectedTime}`

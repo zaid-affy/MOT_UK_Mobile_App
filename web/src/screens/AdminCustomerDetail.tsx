@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useWebData, BASE_URL } from '../context/WebDataContext';
 import { useToast } from '../components/Toast';
 import Modal from '../components/Modal';
+import CustomSelect from '../components/CustomSelect';
 import { 
   Car, 
   Calendar, 
@@ -34,7 +35,6 @@ export default function AdminCustomerDetail() {
     approveAlert, 
     rejectAlert, 
     rescheduleBooking, 
-    lookupVehicle,
     refreshData,
     fetchMakes,
     fetchModels
@@ -63,7 +63,6 @@ export default function AdminCustomerDetail() {
   const [year, setYear] = useState('');
   const [expiry, setExpiry] = useState('');
   const [serviceDate, setServiceDate] = useState('');
-  const [isSearchingPlate, setIsSearchingPlate] = useState(false);
 
   // Autocomplete lists
   const [makesList, setMakesList] = useState<string[]>([]);
@@ -120,34 +119,6 @@ export default function AdminCustomerDetail() {
     const hasPlate = customerVehicles.some((v) => details.includes(v.registrationNumber.toLowerCase()));
     return details.includes(name) || details.includes(email) || hasPlate;
   });
-
-  const handleLookupPlate = async () => {
-    const vrnClean = regNo.trim().toUpperCase();
-    if (!vrnClean) {
-      showToast('Please enter a plate number first.', 'warning');
-      return;
-    }
-    
-    setIsSearchingPlate(true);
-    try {
-      const res = await lookupVehicle(vrnClean);
-      if (res && res.found && res.vehicle) {
-        const v = res.vehicle;
-        setMake(v.make || '');
-        setModel(v.model || '');
-        setYear(v.year ? String(v.year) : '');
-        setExpiry(v.motExpiryDate || '');
-        showToast(`Vehicle details autofilled for ${v.make} ${v.model}.`);
-      } else {
-        showToast('Vehicle details not found in registry.', 'warning');
-      }
-    } catch (err: any) {
-      console.error(err);
-      showToast('Plate lookup failed.', 'error');
-    } finally {
-      setIsSearchingPlate(false);
-    }
-  };
 
   const handleCreateVehicle = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -366,6 +337,20 @@ export default function AdminCustomerDetail() {
                 const isRejected = v.status === 'Rejected';
                 const isSold = v.status === 'Sold';
                 const showBlurOverlay = isSold || isRejected;
+                const hasPendingBooking = alerts.some(
+                  (alert) =>
+                    alert.type === 'BOOKED' &&
+                    alert.registrationNumber.toUpperCase().trim() === v.registrationNumber.toUpperCase().trim() &&
+                    alert.status === 'Pending'
+                );
+                const approvedBooking = alerts.find(
+                  (alert) =>
+                    alert.type === 'BOOKED' &&
+                    alert.registrationNumber.toUpperCase().trim() === v.registrationNumber.toUpperCase().trim() &&
+                    alert.status === 'Approved'
+                );
+                const isBookingPast = approvedBooking && new Date(approvedBooking.date).setHours(0, 0, 0, 0) < new Date().setHours(0, 0, 0, 0);
+                const canReschedule = approvedBooking && !isBookingPast;
 
                 return (
                   <div key={v.id} className="card" style={{ ...styles.vehicleCard, position: 'relative', overflow: 'hidden' }}>
@@ -398,22 +383,52 @@ export default function AdminCustomerDetail() {
 
                       <div style={styles.vehicleActions}>
                         <button
-                          disabled={true}
+                          disabled={isSold || isRejected}
                           onClick={() => handleMarkAsSold(v.id, v.registrationNumber, `${v.make} ${v.model}`)}
-                          className="btn btn-outline btn-disabled"
+                          className={`btn btn-outline ${isSold || isRejected ? 'btn-disabled' : ''}`}
                           style={{ padding: '0.4rem', flex: 1, color: 'var(--error)', borderColor: 'var(--error)' }}
                           title="Mark Sold"
                         >
                           <Trash2 size={15} /> Sold
                         </button>
-                        <button
-                          disabled={true}
-                          onClick={() => navigate('/admin/book', { state: { vehicle: v, customer, isAdmin: true } })}
-                          className="btn btn-secondary btn-disabled"
-                          style={{ padding: '0.4rem 1rem', flex: 2 }}
-                        >
-                          <Calendar size={15} /> Book MOT
-                        </button>
+                        {hasPendingBooking ? (
+                          <div 
+                            style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              justify: 'center', 
+                              padding: '0.4rem 1rem', 
+                              flex: 2, 
+                              backgroundColor: 'rgba(245, 158, 11, 0.12)', 
+                              color: '#D97706', 
+                              border: '2px solid #F59E0B',
+                              borderRadius: '6px',
+                              fontWeight: '600',
+                              fontSize: '0.85rem',
+                              textAlign: 'center'
+                            }}
+                          >
+                            <Loader size={14} className="spinner" style={{ animation: 'spin 1.5s linear infinite', marginRight: '0.4rem', flexShrink: 0 }} />
+                            Pending Request
+                          </div>
+                        ) : canReschedule ? (
+                          <button
+                            onClick={() => navigate('/admin/book', { state: { vehicle: v, customer, isAdmin: true, isReschedule: true, alertId: approvedBooking.id } })}
+                            className="btn"
+                            style={{ padding: '0.4rem 1rem', flex: 2, color: '#ffffff', backgroundColor: '#D97706', borderColor: '#D97706' }}
+                          >
+                            <Clock size={14} /> Reschedule MOT
+                          </button>
+                        ) : (
+                          <button
+                            disabled={isSold || isRejected || isPending}
+                            onClick={() => navigate('/admin/book', { state: { vehicle: v, customer, isAdmin: true } })}
+                            className={`btn btn-secondary ${isSold || isRejected || isPending ? 'btn-disabled' : ''}`}
+                            style={{ padding: '0.4rem 1rem', flex: 2 }}
+                          >
+                            <Calendar size={15} /> Book MOT
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -486,6 +501,7 @@ export default function AdminCustomerDetail() {
                   {customerBookings.map((bk) => {
                     const isPending = bk.status === 'Pending';
                     const isApproved = bk.status === 'Approved';
+                    const isPast = new Date(bk.date).setHours(0, 0, 0, 0) < new Date().setHours(0, 0, 0, 0);
 
                     return (
                       <tr key={bk.id}>
@@ -519,11 +535,11 @@ export default function AdminCustomerDetail() {
                                 </button>
                               </>
                             )}
-                            {isApproved && (
+                            {isApproved && !isPast && (
                               <button
                                 onClick={() => handleRescheduleClick(bk.id)}
-                                className="btn btn-outline"
-                                style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', color: 'var(--secondary)', borderColor: 'var(--secondary)' }}
+                                className="btn"
+                                style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', backgroundColor: '#D97706', color: '#ffffff', borderColor: '#D97706' }}
                               >
                                 <Clock size={12} /> Reschedule
                               </button>
@@ -620,58 +636,36 @@ export default function AdminCustomerDetail() {
         <form onSubmit={handleCreateVehicle}>
           <div className="form-group">
             <label className="form-label">Registration Number</label>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <input
-                type="text"
-                value={regNo}
-                onChange={(e) => setRegNo(e.target.value)}
-                placeholder="E.g. AB18 CDE"
-                className="form-input"
-                style={{ textTransform: 'uppercase', fontWeight: 'bold' }}
-                required
-              />
-              <button 
-                type="button" 
-                disabled={isSearchingPlate}
-                onClick={handleLookupPlate}
-                className="btn btn-outline"
-              >
-                {isSearchingPlate ? 'Searching...' : 'Lookup'}
-              </button>
-            </div>
+            <input
+              type="text"
+              value={regNo}
+              onChange={(e) => setRegNo(e.target.value)}
+              placeholder="E.g. AB18 CDE"
+              className="form-input"
+              style={{ textTransform: 'uppercase', fontWeight: 'bold' }}
+              required
+            />
           </div>
 
           <div style={styles.formGrid}>
-            <div className="form-group">
-              <label className="form-label">Make</label>
-              <input
-                type="text"
-                list="makes-list-admin-details"
-                value={make}
-                onChange={(e) => setMake(e.target.value)}
-                placeholder="E.g. TOYOTA"
-                className="form-input"
-                required
-              />
-              <datalist id="makes-list-admin-details">
-                {makesList.map(m => <option key={m} value={m} />)}
-              </datalist>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Model</label>
-              <input
-                type="text"
-                list="models-list-admin-details"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder="E.g. YARIS"
-                className="form-input"
-                required
-              />
-              <datalist id="models-list-admin-details">
-                {modelsList.map(m => <option key={m} value={m} />)}
-              </datalist>
-            </div>
+            <CustomSelect
+              label="Make"
+              value={make}
+              onChange={setMake}
+              onSelect={setMake}
+              options={makesList}
+              placeholder="E.g. TOYOTA"
+              id="make-select-admin-details"
+            />
+            <CustomSelect
+              label="Model"
+              value={model}
+              onChange={setModel}
+              onSelect={setModel}
+              options={modelsList}
+              placeholder="E.g. YARIS"
+              id="model-select-admin-details"
+            />
             <div className="form-group">
               <label className="form-label">Year</label>
               <input

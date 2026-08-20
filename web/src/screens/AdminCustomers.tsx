@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWebData } from '../context/WebDataContext';
 import { useToast } from '../components/Toast';
+import CustomSelect from '../components/CustomSelect';
 import { Search, UserPlus, Eye, Calendar, Plus, Loader } from 'lucide-react';
 
 export default function AdminCustomers() {
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { customers, vehicles, addCustomer, addVehicle, lookupVehicle, fetchMakes, fetchModels } = useWebData();
+  const { customers, vehicles, addCustomer, addVehicle, fetchMakes, fetchModels } = useWebData();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
@@ -28,7 +29,6 @@ export default function AdminCustomers() {
   const [newCustYear, setNewCustYear] = useState('');
   const [newCustExpiry, setNewCustExpiry] = useState('');
   const [newCustServiceDate, setNewCustServiceDate] = useState('');
-  const [isSearchingPlate, setIsSearchingPlate] = useState(false);
 
   // Autocomplete lists
   const [makesList, setMakesList] = useState<string[]>([]);
@@ -50,33 +50,7 @@ export default function AdminCustomers() {
     }
   }, [newCustMake]);
 
-  const handleLookupPlate = async () => {
-    const vrnClean = newCustRegNo.trim().toUpperCase();
-    if (!vrnClean) {
-      showToast('Please enter a registration plate number first.', 'warning');
-      return;
-    }
-    
-    setIsSearchingPlate(true);
-    try {
-      const res = await lookupVehicle(vrnClean);
-      if (res && res.found && res.vehicle) {
-        const v = res.vehicle;
-        setNewCustMake(v.make || '');
-        setNewCustModel(v.model || '');
-        setNewCustYear(v.year ? String(v.year) : '');
-        setNewCustExpiry(v.motExpiryDate || '');
-        showToast(`Vehicle details autofilled for ${v.make} ${v.model}.`);
-      } else {
-        showToast('Vehicle details not found in registry.', 'warning');
-      }
-    } catch (err: any) {
-      console.error(err);
-      showToast('Plate lookup failed.', 'error');
-    } finally {
-      setIsSearchingPlate(false);
-    }
-  };
+
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -274,55 +248,35 @@ export default function AdminCustomers() {
               <div style={{ ...styles.formGrid, marginTop: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem' }} className="animate-fade-in">
                 <div className="form-group">
                   <label className="form-label">Registration VRN</label>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <input
-                      type="text"
-                      value={newCustRegNo}
-                      onChange={(e) => setNewCustRegNo(e.target.value)}
-                      placeholder="E.g. AB18 CDE"
-                      className="form-input"
-                      style={{ textTransform: 'uppercase', fontWeight: 'bold' }}
-                    />
-                    <button 
-                      type="button" 
-                      disabled={isSearchingPlate}
-                      onClick={handleLookupPlate}
-                      className="btn btn-outline"
-                    >
-                      {isSearchingPlate ? 'Searching...' : 'Lookup Plate'}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Make</label>
                   <input
                     type="text"
-                    list="makes-list-admin-customers"
-                    value={newCustMake}
-                    onChange={(e) => setNewCustMake(e.target.value)}
-                    placeholder="E.g. FORD"
+                    value={newCustRegNo}
+                    onChange={(e) => setNewCustRegNo(e.target.value)}
+                    placeholder="E.g. AB18 CDE"
                     className="form-input"
+                    style={{ textTransform: 'uppercase', fontWeight: 'bold' }}
                   />
-                  <datalist id="makes-list-admin-customers">
-                    {makesList.map(m => <option key={m} value={m} />)}
-                  </datalist>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Model</label>
-                  <input
-                    type="text"
-                    list="models-list-admin-customers"
-                    value={newCustModel}
-                    onChange={(e) => setNewCustModel(e.target.value)}
-                    placeholder="E.g. FOCUS"
-                    className="form-input"
-                  />
-                  <datalist id="models-list-admin-customers">
-                    {modelsList.map(m => <option key={m} value={m} />)}
-                  </datalist>
-                </div>
+                <CustomSelect
+                  label="Make"
+                  value={newCustMake}
+                  onChange={setNewCustMake}
+                  onSelect={setNewCustMake}
+                  options={makesList}
+                  placeholder="E.g. FORD"
+                  id="make-select-admin-customers"
+                />
+
+                <CustomSelect
+                  label="Model"
+                  value={newCustModel}
+                  onChange={setNewCustModel}
+                  onSelect={setNewCustModel}
+                  options={modelsList}
+                  placeholder="E.g. FOCUS"
+                  id="model-select-admin-customers"
+                />
 
                 <div className="form-group">
                   <label className="form-label">Year</label>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWebData, BASE_URL } from '../context/WebDataContext';
 import { useToast } from '../components/Toast';
+import CustomSelect from '../components/CustomSelect';
 import { 
   Car, 
   Calendar, 
@@ -15,7 +16,11 @@ import {
   MapPin, 
   LogOut, 
   Moon, 
-  Sun 
+  Sun,
+  Loader,
+  Clock,
+  Menu,
+  X
 } from 'lucide-react';
 
 export default function CustomerPortal() {
@@ -33,15 +38,14 @@ export default function CustomerPortal() {
     addAlert, 
     addAudit, 
     updateVehicleStatus, 
-    lookupVehicle, 
     refreshData,
     fetchMakes,
     fetchModels
   } = useWebData();
 
   const [activeTab, setActiveTab] = useState<'vehicles' | 'history' | 'profile'>('vehicles');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [isSearchingPlate, setIsSearchingPlate] = useState(false);
 
   // Autocomplete lists
   const [makesList, setMakesList] = useState<string[]>([]);
@@ -89,6 +93,35 @@ export default function CustomerPortal() {
     }
   }, [customer]);
 
+  useEffect(() => {
+    // Add mobile style overrides for customer portal
+    const style = document.createElement('style');
+    style.id = 'customer-portal-mobile-styles';
+    style.innerHTML = `
+      @media (max-width: 768px) {
+        .customer-sidebar {
+          transform: translateX(-100%) !important;
+          transition: transform 0.3s ease !important;
+        }
+        .customer-sidebar.open {
+          transform: translateX(0) !important;
+        }
+        .customer-content {
+          margin-left: 0 !important;
+          padding-top: 60px !important;
+        }
+        .customer-mobile-bar {
+          display: flex !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+    return () => {
+      const el = document.getElementById('customer-portal-mobile-styles');
+      if (el) el.remove();
+    };
+  }, []);
+
   const customerVehicles = vehicles.filter((v) => 
     v.customerId && (
       String(v.customerId).toLowerCase() === String(customer?.id || '').toLowerCase() ||
@@ -102,34 +135,6 @@ export default function CustomerPortal() {
       String(a.customerId).toLowerCase() === String(customer?._id || '').toLowerCase()
     )
   );
-
-  const handleLookupPlate = async () => {
-    const vrnClean = regNo.trim().toUpperCase();
-    if (!vrnClean) {
-      showToast('Please enter a vehicle registration number first.', 'warning');
-      return;
-    }
-    
-    setIsSearchingPlate(true);
-    try {
-      const res = await lookupVehicle(vrnClean);
-      if (res && res.found && res.vehicle) {
-        const v = res.vehicle;
-        setMake(v.make || '');
-        setModel(v.model || '');
-        setYear(v.year ? String(v.year) : '');
-        setExpiry(v.motExpiryDate || '');
-        showToast(`Vehicle details retrieved for ${v.make} ${v.model}.`);
-      } else {
-        showToast('Vehicle details not found in registry. Please enter manually.', 'warning');
-      }
-    } catch (err: any) {
-      console.error(err);
-      showToast(err.message || 'Plate lookup failed.', 'error');
-    } finally {
-      setIsSearchingPlate(false);
-    }
-  };
 
   const handleAddNewVehicle = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -266,25 +271,95 @@ export default function CustomerPortal() {
 
   return (
     <div style={styles.pageWrapper}>
-      {/* Top Navbar */}
-      <header style={styles.header}>
-        <div style={styles.headerContent}>
-          <div style={styles.brand}>
-            <div style={styles.logo}>
-              <Car size={20} color="#FFFFFF" />
-            </div>
-            <span style={styles.brandTitle}>Customer Self-Service Portal</span>
-          </div>
+      {/* Mobile Toggle bar */}
+      <div style={styles.mobileBar} className="customer-mobile-bar">
+        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} style={styles.toggleBtn}>
+          {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+        </button>
+        <span style={styles.mobileTitle}>Customer Portal</span>
+      </div>
 
+      {/* Sidebar Panel */}
+      <aside 
+        style={styles.sidebar} 
+        className={`customer-sidebar ${mobileMenuOpen ? 'open' : ''}`}
+      >
+        {/* Brand logo section */}
+        <div style={styles.sidebarBrand}>
+          <div style={styles.sidebarLogo}>
+            <Car size={22} color="#FFFFFF" />
+          </div>
+          <div>
+            <h2 style={styles.sidebarTitle}>MOT System</h2>
+            <p style={styles.sidebarSubtitle}>Customer Portal</p>
+          </div>
+        </div>
+
+        {/* Nav Links */}
+        <nav style={styles.sidebarNav}>
+          <button 
+            onClick={() => { setActiveTab('vehicles'); setMobileMenuOpen(false); }}
+            style={{
+              ...styles.sidebarLink,
+              ...(activeTab === 'vehicles' ? styles.sidebarLinkActive : {})
+            }}
+          >
+            <Car size={20} />
+            <span>My Vehicles</span>
+          </button>
+
+          <button 
+            onClick={() => { setActiveTab('history'); setMobileMenuOpen(false); }}
+            style={{
+              ...styles.sidebarLink,
+              ...(activeTab === 'history' ? styles.sidebarLinkActive : {})
+            }}
+          >
+            <History size={20} />
+            <span>Request History</span>
+          </button>
+
+          <button 
+            onClick={() => { setActiveTab('profile'); setMobileMenuOpen(false); }}
+            style={{
+              ...styles.sidebarLink,
+              ...(activeTab === 'profile' ? styles.sidebarLinkActive : {})
+            }}
+          >
+            <User size={20} />
+            <span>Communication Preferences</span>
+          </button>
+        </nav>
+
+        {/* User profile & Logout footer */}
+        <div style={styles.sidebarFooter}>
+          <div style={styles.sidebarUser}>
+            <div style={styles.sidebarAvatar}>
+              {customer.firstName[0]}{customer.lastName[0]}
+            </div>
+            <div>
+              <div style={styles.sidebarUserName}>{customer.firstName} {customer.lastName}</div>
+              <div style={styles.sidebarUserRole}>Customer</div>
+            </div>
+          </div>
           <button onClick={handleLogout} style={styles.logoutBtn}>
             <LogOut size={18} />
             <span>Sign Out</span>
           </button>
         </div>
-      </header>
+      </aside>
 
-      {/* Customer Hero Info Block */}
-      <div style={styles.main}>
+      {/* Main View Area */}
+      <div style={styles.contentWrapper} className="customer-content">
+        <header style={styles.topHeader}>
+          <h2 style={styles.topHeaderTitle}>
+            {activeTab === 'vehicles' && 'My Vehicles'}
+            {activeTab === 'history' && 'Request History'}
+            {activeTab === 'profile' && 'Communication Preferences'}
+          </h2>
+        </header>
+
+        <div style={styles.main}>
         <div className="card animate-fade-in" style={styles.heroCard}>
           <div style={styles.heroLayout}>
             <div style={styles.avatar}>
@@ -312,33 +387,7 @@ export default function CustomerPortal() {
           </div>
         </div>
 
-        {/* Tab Selection */}
-        <div className="tabs-container" style={{ marginTop: '2rem' }}>
-          <button 
-            className={`tab-btn ${activeTab === 'vehicles' ? 'active' : ''}`}
-            onClick={() => setActiveTab('vehicles')}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <Car size={18} /> My Vehicles
-            </div>
-          </button>
-          <button 
-            className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
-            onClick={() => setActiveTab('history')}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <History size={18} /> Request History
-            </div>
-          </button>
-          <button 
-            className={`tab-btn ${activeTab === 'profile' ? 'active' : ''}`}
-            onClick={() => setActiveTab('profile')}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <User size={18} /> Communication Preferences
-            </div>
-          </button>
-        </div>
+        <div style={{ marginTop: '2rem' }}>
 
         {/* Tab contents */}
         {activeTab === 'vehicles' && (
@@ -364,55 +413,35 @@ export default function CustomerPortal() {
                 <form onSubmit={handleAddNewVehicle} style={styles.formGrid}>
                   <div className="form-group">
                     <label className="form-label">Registration VRN</label>
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <input
-                        type="text"
-                        value={regNo}
-                        onChange={(e) => setRegNo(e.target.value)}
-                        placeholder="E.g. AB18 CDE"
-                        className="form-input"
-                        style={{ textTransform: 'uppercase', fontWeight: 'bold' }}
-                      />
-                      <button 
-                        type="button" 
-                        disabled={isSearchingPlate}
-                        onClick={handleLookupPlate}
-                        className="btn btn-outline"
-                      >
-                        {isSearchingPlate ? 'Searching...' : 'Lookup Plate'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Make</label>
                     <input
                       type="text"
-                      list="makes-list-customer"
-                      value={make}
-                      onChange={(e) => setMake(e.target.value)}
-                      placeholder="E.g. FORD"
+                      value={regNo}
+                      onChange={(e) => setRegNo(e.target.value)}
+                      placeholder="E.g. AB18 CDE"
                       className="form-input"
+                      style={{ textTransform: 'uppercase', fontWeight: 'bold' }}
                     />
-                    <datalist id="makes-list-customer">
-                      {makesList.map(m => <option key={m} value={m} />)}
-                    </datalist>
                   </div>
 
-                  <div className="form-group">
-                    <label className="form-label">Model</label>
-                    <input
-                      type="text"
-                      list="models-list-customer"
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                      placeholder="E.g. FOCUS"
-                      className="form-input"
-                    />
-                    <datalist id="models-list-customer">
-                      {modelsList.map(m => <option key={m} value={m} />)}
-                    </datalist>
-                  </div>
+                  <CustomSelect
+                    label="Make"
+                    value={make}
+                    onChange={setMake}
+                    onSelect={setMake}
+                    options={makesList}
+                    placeholder="E.g. FORD"
+                    id="make-select-customer"
+                  />
+
+                  <CustomSelect
+                    label="Model"
+                    value={model}
+                    onChange={setModel}
+                    onSelect={setModel}
+                    options={modelsList}
+                    placeholder="E.g. FOCUS"
+                    id="model-select-customer"
+                  />
 
                   <div className="form-group">
                     <label className="form-label">Year of Manufacture</label>
@@ -457,6 +486,20 @@ export default function CustomerPortal() {
                   const isRejected = v.status === 'Rejected';
                   const isSold = v.status === 'Sold';
                   const showBlurOverlay = isSold || isRejected;
+                  const hasPendingBooking = alerts.some(
+                    (alert) =>
+                      alert.type === 'BOOKED' &&
+                      alert.registrationNumber.toUpperCase().trim() === v.registrationNumber.toUpperCase().trim() &&
+                      alert.status === 'Pending'
+                  );
+                  const approvedBooking = alerts.find(
+                    (alert) =>
+                      alert.type === 'BOOKED' &&
+                      alert.registrationNumber.toUpperCase().trim() === v.registrationNumber.toUpperCase().trim() &&
+                      alert.status === 'Approved'
+                  );
+                  const isBookingPast = approvedBooking && new Date(approvedBooking.date).setHours(0, 0, 0, 0) < new Date().setHours(0, 0, 0, 0);
+                  const canReschedule = approvedBooking && !isBookingPast;
 
                   return (
                     <div key={v.id} className="card card-hover" style={{ ...styles.vehicleCard, position: 'relative', overflow: 'hidden' }}>
@@ -489,23 +532,53 @@ export default function CustomerPortal() {
 
                         <div style={styles.vehicleActions}>
                           <button
-                            disabled={true}
+                            disabled={isSold || isRejected}
                             onClick={() => handleMarkAsSold(v.id, v.registrationNumber, `${v.make} ${v.model}`)}
-                            className="btn btn-outline btn-disabled"
+                            className={`btn btn-outline ${isSold || isRejected ? 'btn-disabled' : ''}`}
                             style={{ padding: '0.45rem', flex: 1, borderColor: 'var(--error)', color: 'var(--error)' }}
                             title="Report Sold"
                           >
                             <Trash2 size={16} /> Mark Sold
                           </button>
 
-                          <button
-                            disabled={true}
-                            onClick={() => navigate('/customer/book', { state: { vehicle: v } })}
-                            className="btn btn-secondary btn-disabled"
-                            style={{ padding: '0.45rem 1rem', flex: 2 }}
-                          >
-                            <Calendar size={16} /> Book MOT
-                          </button>
+                          {hasPendingBooking ? (
+                            <div 
+                              style={{ 
+                                display: 'flex', 
+                                alignItems: 'center', 
+                                justifyContent: 'center', 
+                                padding: '0.45rem 1rem', 
+                                flex: 2, 
+                                backgroundColor: 'rgba(245, 158, 11, 0.12)', 
+                                color: '#D97706', 
+                                border: '2px solid #F59E0B',
+                                borderRadius: '6px',
+                                fontWeight: '600',
+                                fontSize: '0.85rem',
+                                textAlign: 'center'
+                              }}
+                            >
+                              <Loader size={15} className="spinner" style={{ animation: 'spin 1.5s linear infinite', marginRight: '0.4rem', flexShrink: 0 }} />
+                              Pending Request
+                            </div>
+                          ) : canReschedule ? (
+                            <button
+                              onClick={() => navigate('/customer/book', { state: { vehicle: v, isReschedule: true, alertId: approvedBooking.id } })}
+                              className="btn"
+                              style={{ padding: '0.45rem 1rem', flex: 2, backgroundColor: '#D97706', color: '#ffffff', borderColor: '#D97706' }}
+                            >
+                              <Clock size={16} /> Reschedule MOT
+                            </button>
+                          ) : (
+                            <button
+                              disabled={isSold || isRejected || isPending}
+                              onClick={() => navigate('/customer/book', { state: { vehicle: v } })}
+                              className={`btn btn-secondary ${isSold || isRejected || isPending ? 'btn-disabled' : ''}`}
+                              style={{ padding: '0.45rem 1rem', flex: 2 }}
+                            >
+                              <Calendar size={16} /> Book MOT
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -641,6 +714,8 @@ export default function CustomerPortal() {
             </div>
           </div>
         )}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -651,41 +726,161 @@ const styles: Record<string, React.CSSProperties> = {
     minHeight: '100vh',
     backgroundColor: 'var(--bg-primary)',
     display: 'flex',
-    flexDirection: 'column',
+    flexDirection: 'row',
   },
-  header: {
-    height: '65px',
+  sidebar: {
+    width: '260px',
     backgroundColor: '#0F172A',
+    color: '#F8FAFC',
+    display: 'flex',
+    flexDirection: 'column',
+    borderRight: '1px solid #1E293B',
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    bottom: 0,
+    zIndex: 100,
+  },
+  sidebarBrand: {
+    display: 'flex',
+    alignItems: 'center',
+    padding: '1.5rem',
+    gap: '0.85rem',
+    borderBottom: '1px solid #1E293B',
+  },
+  sidebarLogo: {
+    backgroundColor: 'var(--primary)',
+    padding: '0.5rem',
+    borderRadius: '10px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '0 1.5rem',
-    borderBottom: '1px solid #1E293B',
   },
-  headerContent: {
-    width: '100%',
-    maxWidth: '1200px',
+  sidebarTitle: {
+    fontSize: '1.15rem',
+    fontWeight: 'bold',
+    margin: 0,
+    color: '#ffffff',
+  },
+  sidebarSubtitle: {
+    fontSize: '0.75rem',
+    color: '#94A3B8',
+    margin: 0,
+  },
+  sidebarNav: {
+    flex: 1,
+    padding: '1.5rem 1rem',
     display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'column',
+    gap: '0.5rem',
   },
-  brand: {
+  sidebarLink: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.85rem',
+    padding: '0.75rem 1rem',
+    color: '#94A3B8',
+    backgroundColor: 'transparent',
+    border: 'none',
+    width: '100%',
+    textAlign: 'left',
+    cursor: 'pointer',
+    fontWeight: '600',
+    borderRadius: '8px',
+    fontSize: '0.925rem',
+    transition: 'all 0.2s ease',
+  },
+  sidebarLinkActive: {
+    backgroundColor: '#1E293B',
+    color: '#FFFFFF',
+    boxShadow: 'inset 4px 0px 0px var(--primary)',
+  },
+  sidebarFooter: {
+    padding: '1rem',
+    borderTop: '1px solid #1E293B',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.75rem',
+  },
+  sidebarUser: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.75rem',
+    padding: '0.5rem 0.75rem',
   },
-  logo: {
-    backgroundColor: 'var(--primary)',
-    padding: '0.4rem',
-    borderRadius: '6px',
+  sidebarAvatar: {
+    width: '36px',
+    height: '36px',
+    borderRadius: '50%',
+    backgroundColor: 'var(--secondary)',
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: '0.95rem',
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  brandTitle: {
-    fontWeight: '800',
+  sidebarUserName: {
+    fontSize: '0.85rem',
+    fontWeight: '700',
     color: '#FFFFFF',
-    fontFamily: 'Outfit',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    maxWidth: '150px',
+  },
+  sidebarUserRole: {
+    fontSize: '0.7rem',
+    color: '#94A3B8',
+  },
+  contentWrapper: {
+    marginLeft: '260px',
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    minWidth: 0,
+  },
+  mobileBar: {
+    display: 'none',
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '60px',
+    backgroundColor: '#0F172A',
+    color: '#FFFFFF',
+    alignItems: 'center',
+    padding: '0 1rem',
+    zIndex: 101,
+    borderBottom: '1px solid #1E293B',
+  },
+  toggleBtn: {
+    backgroundColor: 'transparent',
+    border: 'none',
+    color: '#FFFFFF',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: '1rem',
+  },
+  mobileTitle: {
     fontSize: '1.1rem',
+    fontWeight: 'bold',
+  },
+  topHeader: {
+    height: '65px',
+    backgroundColor: '#FFFFFF',
+    borderBottom: '1px solid var(--border-color)',
+    display: 'flex',
+    alignItems: 'center',
+    padding: '0 2rem',
+  },
+  topHeaderTitle: {
+    fontSize: '1.25rem',
+    fontWeight: '800',
+    color: 'var(--text-primary)',
+    margin: 0,
   },
   logoutBtn: {
     backgroundColor: 'transparent',
@@ -697,6 +892,9 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     gap: '0.45rem',
+    borderRadius: '8px',
+    padding: '0.5rem',
+    transition: 'background-color 0.2s',
   },
   main: {
     flex: 1,

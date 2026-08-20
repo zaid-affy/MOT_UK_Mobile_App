@@ -36,8 +36,14 @@ export default function BookedMots() {
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleTime, setRescheduleTime] = useState('09:00 AM');
 
-  // Filter alerts of type BOOKED
-  const bookedMots = alerts.filter((a) => a.type === 'BOOKED');
+  // Filter alerts of type BOOKED and sort by most recently updated/created first
+  const bookedMots = alerts
+    .filter((a) => a.type === 'BOOKED')
+    .sort((a, b) => {
+      const dateA = new Date(a.updatedAt || a.createdAt || 0).getTime();
+      const dateB = new Date(b.updatedAt || b.createdAt || 0).getTime();
+      return dateB - dateA;
+    });
 
   // Group booked MOTs by customer
   const groupedBookings = bookedMots.reduce((acc, alert) => {
@@ -223,12 +229,12 @@ export default function BookedMots() {
                         </div>
                       )}
 
-                      {isApproved && (
+                      {isApproved && !(new Date(item.date).setHours(0, 0, 0, 0) < new Date().setHours(0, 0, 0, 0)) && (
                         <div style={styles.actionsRow}>
                           <button
                             onClick={() => openRescheduleModal(item.id)}
-                            className="btn btn-outline"
-                            style={{ borderColor: 'var(--secondary)', color: 'var(--secondary)', padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
+                            className="btn"
+                            style={{ backgroundColor: '#D97706', color: '#ffffff', borderColor: '#D97706', padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
                           >
                             <Clock size={14} /> Reschedule Slot
                           </button>

@@ -5,11 +5,9 @@ import {
   FileClock, 
   Settings, 
   Download, 
-  Play, 
   Save, 
   FileText, 
   Check, 
-  Loader,
   AlertCircle,
   FileSpreadsheet,
   CalendarDays,
@@ -18,7 +16,7 @@ import {
 
 export default function AdminReminders() {
   const { showToast } = useToast();
-  const { audits, vehicles, alerts, token, templates, saveTemplates, triggerCronScan, refreshData } = useWebData();
+  const { audits, vehicles, alerts, token, templates, saveTemplates, refreshData } = useWebData();
 
   const [activeTab, setActiveTab] = useState<'logs' | 'reports' | 'templates'>('logs');
   
@@ -28,8 +26,7 @@ export default function AdminReminders() {
   const [t7, setT7] = useState('');
   const [savingTemplate, setSavingTemplate] = useState(false);
 
-  // Trigger scanning cron state
-  const [triggeringCron, setTriggeringCron] = useState(false);
+
 
   useEffect(() => {
     if (templates) {
@@ -53,21 +50,7 @@ export default function AdminReminders() {
     }
   };
 
-  const handleTriggerCron = async () => {
-    if (!window.confirm('Trigger immediate daily scanning scan? This will run expiration checks for all active vehicles.')) return;
-    
-    setTriggeringCron(true);
-    try {
-      const res = await triggerCronScan();
-      showToast(`Scan completed. Scanned: ${res.scannedCount || 0}, Dispatched Reminders: ${res.dispatchedCount || 0}`);
-      await refreshData();
-    } catch (err: any) {
-      console.error(err);
-      showToast(err.message || 'Failed to trigger reminder check.', 'error');
-    } finally {
-      setTriggeringCron(false);
-    }
-  };
+
 
   const handleExport = (reportName: string, format: 'PDF' | 'Excel' | 'CSV') => {
     let endpoint = '';
@@ -135,21 +118,7 @@ export default function AdminReminders() {
           </p>
         </div>
 
-        {activeTab === 'logs' && (
-          <button 
-            onClick={handleTriggerCron} 
-            disabled={triggeringCron} 
-            className="btn btn-secondary"
-            style={{ height: '40px' }}
-          >
-            {triggeringCron ? (
-              <Loader size={16} className="spinner" style={{ animation: 'spin 1s linear infinite' }} />
-            ) : (
-              <Play size={16} />
-            )}
-            <span>Trigger Reminder Run</span>
-          </button>
-        )}
+
       </div>
 
       {/* Tabs */}
